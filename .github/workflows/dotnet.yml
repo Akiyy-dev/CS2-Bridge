@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       PluginVersion:
-        description: 'Plugin Version'
+        description: 'Plugin Version (e.g. v1.0.0)'
         required: true
         default: 'v1.0.0'
 
@@ -70,19 +70,25 @@ jobs:
         uses: actions/github-script@v7.0.1
         with:
           script: |
-            const customTag = "${{ github.event.inputs.PluginVersion }}";
-            const createdTag = "${{ steps.create_tag.outputs.new_tag }}";
-            const newTag = customTag ? customTag : createdTag;
-            console.log(`New tag determined: ${newTag}`);
+            let newTag = "${{ steps.create_tag.outputs.new_tag || github.event.inputs.PluginVersion }}";
+            newTag = newTag.trim().replace(/^["']|["']$/g, '');  // 清理首尾可能的引号
+            console.log(`Determined new tag: ${newTag}`);
             return newTag;
+
+      - name: Debug determined tag  # 新增：方便查看实际输出的 tag 值
+        run: |
+          echo "Determined tag from output: ${{ steps.determine_new_tag.outputs.result }}"
 
       - name: Check if release exists
         id: check_release
         uses: actions/github-script@v7.0.1
         with:
           script: |
-            const tagName = "${{ steps.determine_new_tag.outputs.result }}".replace(/\"/g, '');
-            let release_exists;
+            let tagName = "${{ steps.determine_new_tag.outputs.result }}";
+            tagName = tagName.trim().replace(/^["']|["']$/g, '');  // 再次清理任何残留引号
+            console.log(`Checking release for tag: ${tagName}`);
+
+            let release_exists = false;
             try {
               const response = await github.rest.repos.getReleaseByTag({
                 owner: context.repo.owner,
@@ -94,8 +100,8 @@ jobs:
             } catch (error) {
               if (error.status === 404) {
                 console.log("No release found for this tag.");
-                release_exists = false;
               } else {
+                console.error("Error checking release:", error);
                 throw error;
               }
             }
@@ -108,37 +114,39 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
 
-    - name: Update version
-      run: |
-        TAG="${{ needs.version.outputs.new_tag }}"
-        sed -i "s|public override string ModuleVersion =>.*|public override string ModuleVersion => \"${TAG}\";|g" ./CS2-Bridge.cs
+      - name: Update version
+        run: |
+          TAG="${{ needs.version.outputs.new_tag }}"
+          TAG="${TAG//\"/}"  # bash 层面再清理一次可能的引号
+          echo "Updating ModuleVersion to: $TAG"
+          sed -i "s|public override string ModuleVersion =>.*|public override string ModuleVersion => \"${TAG}\";|g" ./CS2-Bridge.cs
     
-    - name: Build
-      run: dotnet build ./CS2-Bridge.csproj -c Release
+      - name: Build
+        run: dotnet build ./CS2-Bridge.csproj -c Release
     
-    - name: Create plugin directory
-      run: |
-        mkdir -p plugin/${{ env.PATH_PLUGIN }}${{ env.PLUGIN_NAME }}
-        rm -rf ./bin/Release/net8.0/*.pdb
-        cp -r ./bin/Release/net8.0/* plugin/${{ env.PATH_PLUGIN }}${{ env.PLUGIN_NAME }}
+      - name: Create plugin directory
+        run: |
+          mkdir -p plugin/${{ env.PATH_PLUGIN }}${{ env.PLUGIN_NAME }}
+          rm -rf ./bin/Release/net8.0/*.pdb
+          cp -r ./bin/Release/net8.0/* plugin/${{ env.PATH_PLUGIN }}${{ env.PLUGIN_NAME }}
 
-    - name: Zip plugin
-      run: |
-        cd plugin/
-        zip -r ${{ env.PLUGIN_NAME }}-${{ github.sha }}.zip .
+      - name: Zip plugin
+        run: |
+          cd plugin/
+          zip -r ${{ env.PLUGIN_NAME }}-${{ github.sha }}.zip .
 
-    - name: Publish
-      uses: actions/upload-artifact@v4
-      with:
-        name: ${{ env.PLUGIN_NAME }}-${{ github.sha }}
-        path: plugin
+      - name: Publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PLUGIN_NAME }}-${{ github.sha }}
+          path: plugin
 
   release:
     needs: [version, build]
@@ -159,7 +167,10 @@ jobs:
         uses: actions/github-script@v7.0.1
         with:
           script: |
-            const tag_name = "${{ needs.version.outputs.new_tag }}".replace(/\"/g, '');
+            let tag_name = "${{ needs.version.outputs.new_tag }}";
+            tag_name = tag_name.trim().replace(/^["']|["']$/g, '');  // 清理引号
+            console.log(`Creating release for tag: ${tag_name}`);
+
             const release = await github.rest.repos.createRelease({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -185,7 +196,7 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               release_id: ${{ steps.create_release.outputs.result }},
-              name: assetName,
+              name: assetName.replace(/^["']|["']$/g, ''),  // 清理 asset 名可能的引号
               data: asset,
               headers: {
                 'content-type': 'application/zip',
