@@ -67,13 +67,17 @@ jobs:
 
       - name: Determine New Tag
         id: determine_new_tag
-        uses: actions/github-script@v7.0.1
-        with:
-          script: |
-            let newTag = "${{ steps.create_tag.outputs.new_tag || github.event.inputs.PluginVersion }}";
-            newTag = newTag.trim().replace(/^["']|["']$/g, '');  // 清理首尾可能的引号
-            console.log(`Determined new tag: ${newTag}`);
-            return newTag;
+        run: |
+          if [ -n "${{ github.event.inputs.PluginVersion }}" ] && [ "${{ github.event.inputs.PluginVersion }}" != "" ]; then
+            NEW_TAG="${{ github.event.inputs.PluginVersion }}"
+          else
+            NEW_TAG="${{ steps.create_tag.outputs.new_tag }}"
+          fi
+          # 强制清理任何首尾引号、空白
+          NEW_TAG=$(echo "$NEW_TAG" | sed 's/^["'\'']*//; s/["'\'']*$//; s/^[[:space:]]*//; s/[[:space:]]*$//')
+          echo "Cleaned tag: $NEW_TAG"
+          echo "result=$NEW_TAG" >> $GITHUB_OUTPUT
+        shell: bash
 
       - name: Debug determined tag  # 新增：方便查看实际输出的 tag 值
         run: |
@@ -81,31 +85,24 @@ jobs:
 
       - name: Check if release exists
         id: check_release
-        uses: actions/github-script@v7.0.1
-        with:
-          script: |
-            let tagName = "${{ steps.determine_new_tag.outputs.result }}";
-            tagName = tagName.trim().replace(/^["']|["']$/g, '');  // 再次清理任何残留引号
-            console.log(`Checking release for tag: ${tagName}`);
-
-            let release_exists = false;
-            try {
-              const response = await github.rest.repos.getReleaseByTag({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                tag: tagName
-              });
-              console.log(`Release found for tag: ${response.data.tag_name}`);
-              release_exists = true;
-            } catch (error) {
-              if (error.status === 404) {
-                console.log("No release found for this tag.");
-              } else {
-                console.error("Error checking release:", error);
-                throw error;
-              }
-            }
-            return release_exists;
+        env:
+          TAG_NAME: ${{ steps.determine_new_tag.outputs.result }}
+        run: |
+          # 再次强制去引号和空白（多层保险）
+          TAG_NAME="${TAG_NAME//\"/}"
+          TAG_NAME="${TAG_NAME//\'/}"
+          TAG_NAME=$(echo "$TAG_NAME" | xargs)
+          
+          echo "Final check tag: $TAG_NAME"
+          
+          if gh release view "$TAG_NAME" --json id >/dev/null 2>&1; then
+            echo "Release already exists for $TAG_NAME"
+            echo "result=true" >> $GITHUB_OUTPUT
+          else
+            echo "No release found for $TAG_NAME"
+            echo "result=false" >> $GITHUB_OUTPUT
+          fi
+        shell: bash
 
   build:
     if: needs.version.outputs.no_release == 'false'
