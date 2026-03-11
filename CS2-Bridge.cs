@@ -62,11 +62,7 @@ public class CS2_Bridge : BasePlugin, IPluginConfig<CS2_BridgeConfig>
             max_players = Server.MaxPlayers,
         };
 
-        _ = Task.Run(async () =>
-        {
-            await WebhookSender.SendEventAsync("player_connect", data, Config).ConfigureAwait(false);
-            Server.PrintToConsole($"{ModuleName} 发送了 player_connect webhook");
-        });
+        _ = SendWebhookAndLogAsync("player_connect", data);
 
         return HookResult.Continue;
     }
@@ -117,11 +113,7 @@ public class CS2_Bridge : BasePlugin, IPluginConfig<CS2_BridgeConfig>
             };
         }
 
-        _ = Task.Run(async () =>
-        {
-            await WebhookSender.SendEventAsync(eventType, data, Config).ConfigureAwait(false);
-            Server.PrintToConsole($"{ModuleName} 发送了 {eventType} webhook");
-        });
+        _ = SendWebhookAndLogAsync(eventType, data);
 
         return HookResult.Continue;
     }
@@ -143,11 +135,7 @@ public class CS2_Bridge : BasePlugin, IPluginConfig<CS2_BridgeConfig>
 
         _lastMapName = data.new_map;
 
-        _ = Task.Run(async () =>
-        {
-            await WebhookSender.SendEventAsync("map_changed", data, Config).ConfigureAwait(false);
-            Server.PrintToConsole($"{ModuleName} 发送了 map_changed webhook");
-        });
+        _ = SendWebhookAndLogAsync("map_changed", data);
     }
 
     private void OnTestWebhookCommand(CCSPlayerController? player, CommandInfo command)
@@ -173,15 +161,40 @@ public class CS2_Bridge : BasePlugin, IPluginConfig<CS2_BridgeConfig>
             await WebhookSender.SendEventAsync("test", testData, Config).ConfigureAwait(false);
             _lastWebhookSendSucceeded = true;
             _lastWebhookSendAt = DateTime.Now;
-            Server.PrintToConsole($"{ModuleName} 发送了 test webhook");
-            command.ReplyToCommand("Webhook 测试已发送，请检查 bot 群消息");
+            Server.NextFrame(() =>
+            {
+                Server.PrintToConsole($"{ModuleName} 发送了 test webhook");
+                command.ReplyToCommand("Webhook 测试已发送，请检查 bot 群消息");
+            });
         }
         catch (Exception exception)
         {
             _lastWebhookSendSucceeded = false;
             _lastWebhookSendAt = DateTime.Now;
-            Server.PrintToConsole($"{ModuleName} 发送 test webhook 失败: {exception}");
-            command.ReplyToCommand("发送失败，请查看服务器控制台日志");
+            Server.NextFrame(() =>
+            {
+                Server.PrintToConsole($"{ModuleName} 发送 test webhook 失败: {exception}");
+                command.ReplyToCommand("发送失败，请查看服务器控制台日志");
+            });
+        }
+    }
+
+    private async Task SendWebhookAndLogAsync(string eventType, object eventData)
+    {
+        try
+        {
+            await WebhookSender.SendEventAsync(eventType, eventData, Config).ConfigureAwait(false);
+            Server.NextFrame(() =>
+            {
+                Server.PrintToConsole($"{ModuleName} 发送了 {eventType} webhook");
+            });
+        }
+        catch (Exception exception)
+        {
+            Server.NextFrame(() =>
+            {
+                Server.PrintToConsole($"{ModuleName} 发送 {eventType} webhook 失败: {exception}");
+            });
         }
     }
 
