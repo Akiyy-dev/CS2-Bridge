@@ -14,9 +14,9 @@ public class CS2_Bridge : BasePlugin, IPluginConfig<CS2_BridgeConfig>
     private bool _lastWebhookSendSucceeded;
     private DateTime? _lastWebhookSendAt;
 
-    public override string ModuleName => "MyPlugin";
-    public override string ModuleDescription => "";
-    public override string ModuleAuthor => "AuthorName";
+    public override string ModuleName => "CS2-Bridge";
+    public override string ModuleDescription => "A CS2 server plugin for webhook integration";
+    public override string ModuleAuthor => "Akiyy";
     public override string ModuleVersion => "0.0.1";
 
     public CS2_BridgeConfig Config { get; set; } = new();
