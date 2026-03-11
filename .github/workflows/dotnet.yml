@@ -63,8 +63,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WITH_V: ${{ env.USE_V_VERSION }}
-          DEFAULT_BUMP: none
+          DEFAULT_BUMP: ${{ env.DEFAULT_BUMP }}
           INITIAL_VERSION: ${{ env.START_VERSION }}
+          RELEASABLE: true
 
       - name: Determine New Tag
         id: determine_new_tag
