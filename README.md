@@ -27,12 +27,14 @@
 
 ## 配置说明
 
-配置定义位于 [Config.cs](Config.cs)。
+配置定义位于 [Config.cs](Config.cs)
+
+第一次启动后配置文件生成于 `addons/counterstrikesharp/configs/plugins/CS2-Bridge`
 
 | 配置项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `enable_webhook` | bool | `true` | 是否启用 webhook 发送 |
-| `webhook_url` | string | `http://localhost:xxxx/cs2/event` | bot 接收 webhook 的完整地址 |
+| `webhook_url` | string | `http://localhost:xxxx/cs2/event` | bot 接收 webhook 的完整地址 (端口为Bot启动端口，默认8080) |
 | `webhook_secret` | string | `your-secret-key-here` | 请求头 `X-Webhook-Secret` |
 | `webhook_timeout_seconds` | int | `5` | 单次请求超时秒数 |
 | `log_webhook_success` | bool | `true` | 发送成功是否打印日志 |
